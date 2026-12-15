@@ -3,14 +3,15 @@ package com.duoc.petsalud_backend.entity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Entity
-@Data
+@Getter
+@Setter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
@@ -19,6 +20,9 @@ public class Cita {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private long id;
 
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+
     private String motivo;
     private LocalDateTime horario;
 
@@ -26,16 +30,19 @@ public class Cita {
     @Column(nullable = false)
     private ServiceType tipo_servicio;
 
-    @ManyToOne
-    @JoinColumn(name = "mascota_id")
-    private Mascota paciente;
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private EstadoCita estado = EstadoCita.AGENDADA;
 
-    @ManyToOne
-    @JoinColumn(name = "trabajador_id")
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "mascota_id", nullable = false)
+    private Mascota mascota;
+
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "trabajador_id", nullable = false)
     private Trabajador trabajador;
 
-    @ManyToOne
-    @JoinColumn(name = "registro_id")
+    @OneToOne(mappedBy = "cita")
     private Registro registro;
 
 }

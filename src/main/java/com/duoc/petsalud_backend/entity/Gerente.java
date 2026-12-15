@@ -1,21 +1,18 @@
 package com.duoc.petsalud_backend.entity;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 @SuperBuilder
 @Entity
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
-@AllArgsConstructor
-@Inheritance(strategy = InheritanceType.JOINED)
-@EqualsAndHashCode(callSuper = true)
 public class Gerente extends Usuario {
-    @ManyToOne
-    @JoinColumn(name = "sucursal_id")
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "sucursal_id", nullable = false)
     private Sucursal sucursal;
 }

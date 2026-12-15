@@ -3,11 +3,16 @@ package com.duoc.petsalud_backend.entity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
 @Entity
-@Data
+@Getter
+@Setter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
@@ -16,15 +21,27 @@ public class Producto {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private long id;
 
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+
     private String nombre;
     private int stock;
+    private int stockMinimo;
 
-    @ManyToOne
-    @JoinColumn(name = "proveedor")
+    @Column(nullable = false)
+    private BigDecimal precio;
+
+    private String descripcion;
+
+    @Enumerated(EnumType.STRING)
+    private CategoriaProducto categoria;
+
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "proveedor_id", nullable = false)
     private Proveedor proveedor;
 
-    @ManyToOne
-    @JoinColumn(name = "sucursal")
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "sucursal_id", nullable = false)
     private Sucursal sucursal;
 
 }

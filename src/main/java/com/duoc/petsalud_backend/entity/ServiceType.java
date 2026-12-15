@@ -3,7 +3,7 @@ package com.duoc.petsalud_backend.entity;
 public enum ServiceType {
     CONSULTA,
     TRATAMIENTO,
-    ESTERILAZACION,
+    ESTERILIZACION,
     PROCESO_QUIRURJICO,
     PELUQUERIA,
     BANO,

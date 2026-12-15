@@ -1,30 +1,29 @@
 package com.duoc.petsalud_backend.entity;
 
 import jakarta.persistence.Entity;
-import jakarta.persistence.Inheritance;
-import jakarta.persistence.InheritanceType;
 import jakarta.persistence.OneToMany;
-import lombok.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 
-@EqualsAndHashCode(callSuper = true)
 @Entity
-@AllArgsConstructor
+@Getter
+@Setter
 @NoArgsConstructor
 @SuperBuilder
-@Data
-@Inheritance(strategy = InheritanceType.JOINED)
 public class Trabajador extends Usuario{
     private LocalTime inicioTurno;
     private LocalTime finTurno;
 
     @OneToMany (mappedBy = "trabajador")
-    private List<Cita> citas;
+    private List<Cita> citas = new ArrayList<>();
 
     @OneToMany (mappedBy = "trabajador")
-    private List<Registro> registros;
+    private List<Registro> registros = new ArrayList<>();
 
 }

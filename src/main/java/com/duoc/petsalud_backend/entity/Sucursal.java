@@ -3,13 +3,16 @@ package com.duoc.petsalud_backend.entity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Data
+@Getter
+@Setter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
@@ -20,8 +23,8 @@ public class Sucursal {
     private String direccion;
 
     @OneToMany(mappedBy = "sucursal")
-    private List<Gerente> gerentes;
+    private List<Gerente> gerentes = new ArrayList<>();
 
     @OneToMany(mappedBy = "sucursal")
-    private List<Producto> productos;
+    private List<Producto> productos = new ArrayList<>();
 }

@@ -3,14 +3,16 @@ package com.duoc.petsalud_backend.entity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Data
+@Getter
+@Setter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
@@ -22,18 +24,19 @@ public class Registro {
     private String diagnostico;
     private String prognosis;
 
-    @OneToMany(mappedBy = "registro", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "registro")
     private List<Venta> ventas = new ArrayList<>();
 
-    @OneToMany(mappedBy = "registro", cascade = CascadeType.ALL)
-    private List<Cita> citas = new ArrayList<>();
+    @OneToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "cita_id", nullable = false)
+    private Cita cita;
 
-    @ManyToOne
-    @JoinColumn(name = "mascota_id")
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "mascota_id", nullable = false)
     private Mascota mascota;
 
-    @ManyToOne
-    @JoinColumn(name = "trabajador_id")
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "trabajador_id", nullable = false)
     private Trabajador trabajador;
 
 }

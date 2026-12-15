@@ -1,21 +1,29 @@
 package com.duoc.petsalud_backend.entity;
 
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.experimental.SuperBuilder;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Data
+@Getter
+@Setter
 @SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
 @Inheritance(strategy = InheritanceType.JOINED)
 public class Usuario {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private long id;
+
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 
     // this is the login token
     @Column(nullable=false, unique= true)
@@ -33,10 +41,13 @@ public class Usuario {
     @Column(nullable = false)
     private Rol rol;
 
-    @OneToMany(mappedBy="propietario", cascade= CascadeType.ALL)
-    private List<Mascota> mascotas;
+    @Builder.Default
+    private boolean activo = true;
 
-    @OneToMany(mappedBy="cliente", cascade = CascadeType.ALL)
-    private List<Venta> ventas;
+    @OneToMany(mappedBy="propietario")
+    private List<Mascota> mascotas = new ArrayList<>();
+
+    @OneToMany(mappedBy="cliente")
+    private List<Venta> ventas = new ArrayList<>();
 
 }

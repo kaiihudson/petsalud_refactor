@@ -3,13 +3,16 @@ package com.duoc.petsalud_backend.entity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Data
+@Getter
+@Setter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
@@ -21,5 +24,5 @@ public class Proveedor {
     private String nombre;
 
     @OneToMany(mappedBy = "proveedor")
-    private List<Producto> productos;
+    private List<Producto> productos = new ArrayList<>();
 }

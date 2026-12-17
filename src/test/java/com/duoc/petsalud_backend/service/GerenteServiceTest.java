@@ -28,12 +28,13 @@ import static org.mockito.Mockito.when;
 class GerenteServiceTest {
 
 
+    private static final ZoneId ZONE = ZoneId.of("America/Santiago");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 15, 10, 0);
 
     @Mock GerenteRepository gerenteRepository;
     @Mock SucursalRepository sucursalRepository;
     @Mock PasswordEncoder passwordEncoder;
-
+    @Spy Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
 
     @InjectMocks
     GerenteService gerenteService;

@@ -5,6 +5,7 @@ import com.duoc.petsalud_backend.dto.request.UsuarioUpdateRequest;
 import com.duoc.petsalud_backend.entity.Rol;
 import com.duoc.petsalud_backend.entity.Usuario;
 import com.duoc.petsalud_backend.security.*;
+import com.duoc.petsalud_backend.service.AuditoriaService;
 import com.duoc.petsalud_backend.service.UsuarioService;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,9 @@ class UsuarioControllerTest {
 
     @MockitoBean
     UsuarioDetailService userDetailsService;
+
+    @MockitoBean
+    AuditoriaService auditoriaService;
 
     private Usuario usuario(Rol rol, long id) {
         return Usuario.builder()
@@ -224,6 +228,24 @@ class UsuarioControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(usuarioService).deleteById(5);
+    }
+
+    @Test
+    void anonimizar_adminAnonimizaCliente_204() throws Exception {
+        when(usuarioService.findById(5)).thenReturn(usuario(Rol.CLIENTE, 5));
+
+        mockMvc.perform(post("/api/usuarios/5/anonimizar").with(asUser(Rol.ADMINISTRADOR, 1)))
+                .andExpect(status().isNoContent());
+
+        verify(usuarioService).anonimizar(5);
+    }
+
+    @Test
+    void anonimizar_self_retorna400() throws Exception {
+        when(usuarioService.findById(5)).thenReturn(usuario(Rol.ADMINISTRADOR, 5));
+
+        mockMvc.perform(post("/api/usuarios/5/anonimizar").with(asUser(Rol.ADMINISTRADOR, 5)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

@@ -133,6 +133,31 @@ class UsuarioServiceTest {
     }
 
     @Test
+    void anonimizar_borraPiiYDesactiva() {
+        Usuario usuario = nuevoUsuario();
+        usuario.setId(7);
+        usuario.setNombre("Juan");
+        usuario.setApellido("Perez");
+        usuario.setTelefono("+56912345678");
+        usuario.setDireccion("Calle 1");
+        usuario.setActivo(true);
+        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.encode(any())).thenReturn("randomHash");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        usuarioService.anonimizar(7);
+
+        assertThat(usuario.getEmail()).isEqualTo("eliminado+7@anon.local");
+        assertThat(usuario.getNombre()).isEqualTo("ELIMINADO");
+        assertThat(usuario.getApellido()).isEqualTo("ELIMINADO");
+        assertThat(usuario.getTelefono()).isNull();
+        assertThat(usuario.getDireccion()).isNull();
+        assertThat(usuario.getPassword()).isEqualTo("randomHash");
+        assertThat(usuario.isActivo()).isFalse();
+        assertThat(usuario.getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
     void findByEmail_delegaAlRepositorio() {
         when(usuarioRepository.findByEmail("a@b.cl")).thenReturn(Optional.empty());
 

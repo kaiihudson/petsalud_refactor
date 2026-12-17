@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -71,6 +72,20 @@ public class UsuarioService {
     @Transactional
     public void deleteById(long id) {
         Usuario usuario = findById(id);
+        usuario.setActivo(false);
+        usuario.setUpdatedAt(LocalDateTime.now(clock));
+        usuarioRepository.save(usuario);
+    }
+
+    @Transactional
+    public void anonimizar(long id) {
+        Usuario usuario = findById(id);
+        usuario.setEmail("eliminado+" + id + "@anon.local");
+        usuario.setNombre("ELIMINADO");
+        usuario.setApellido("ELIMINADO");
+        usuario.setTelefono(null);
+        usuario.setDireccion(null);
+        usuario.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
         usuario.setActivo(false);
         usuario.setUpdatedAt(LocalDateTime.now(clock));
         usuarioRepository.save(usuario);

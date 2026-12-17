@@ -27,12 +27,13 @@ import static org.mockito.Mockito.when;
 class MascotaServiceTest {
 
 
+    private static final ZoneId ZONE = ZoneId.of("America/Santiago");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 15, 10, 0);
 
     @Mock MascotaRepository mascotaRepository;
     @Mock UsuarioRepository usuarioRepository;
     @Mock NotificacionService notificacionService;
-
+    @Spy Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
 
     @InjectMocks
     MascotaService mascotaService;

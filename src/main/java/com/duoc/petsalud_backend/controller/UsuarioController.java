@@ -3,12 +3,14 @@ package com.duoc.petsalud_backend.controller;
 import com.duoc.petsalud_backend.dto.request.UsuarioCreateRequest;
 import com.duoc.petsalud_backend.dto.response.UsuarioResponse;
 import com.duoc.petsalud_backend.dto.request.UsuarioUpdateRequest;
+import com.duoc.petsalud_backend.entity.AccionAuditoria;
 import com.duoc.petsalud_backend.entity.Gerente;
 import com.duoc.petsalud_backend.entity.Rol;
 import com.duoc.petsalud_backend.entity.Trabajador;
 import com.duoc.petsalud_backend.entity.Usuario;
 import com.duoc.petsalud_backend.security.RolHierarchy;
 import com.duoc.petsalud_backend.security.UsuarioDetails;
+import com.duoc.petsalud_backend.service.AuditoriaService;
 import com.duoc.petsalud_backend.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.hateoas.CollectionModel;
@@ -43,10 +45,13 @@ public class UsuarioController {
 
     private final UsuarioService usuarioService;
     private final RolHierarchy rolHierarchy;
+    private final AuditoriaService auditoriaService;
 
-    public UsuarioController(UsuarioService usuarioService, RolHierarchy rolHierarchy) {
+    public UsuarioController(UsuarioService usuarioService, RolHierarchy rolHierarchy,
+                             AuditoriaService auditoriaService) {
         this.usuarioService = usuarioService;
         this.rolHierarchy = rolHierarchy;
+        this.auditoriaService = auditoriaService;
     }
 
     @GetMapping
@@ -147,6 +152,27 @@ public class UsuarioController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes permiso para eliminar este usuario");
         }
         usuarioService.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/anonimizar")
+    @PreAuthorize("hasRole('ADMINISTRADOR')")
+    @Operation(summary = "Anonimizar usuario (derecho al olvido)",
+            description = "Solo ADMINISTRADOR. Borra todos los datos personales del usuario "
+                    + "(email, nombre, teléfono, dirección, contraseña) y lo desactiva. "
+                    + "Las mascotas y registros clínicos se conservan.")
+    public ResponseEntity<Void> anonimizar(@PathVariable long id,
+                                           @AuthenticationPrincipal UsuarioDetails principal) {
+        Usuario usuario = findBaseUsuario(id);
+        if (usuario.getId() == principal.getUsuario().getId()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "No puedes anonimizar tu propia cuenta");
+        }
+        usuarioService.anonimizar(id);
+        auditoriaService.registrar(principal.getUsuario().getId(),
+                principal.getUsuario().getRol().name(), AccionAuditoria.DELETE,
+                "Usuario", id, "UsuarioController.anonimizar",
+                "Anonimización por derecho al olvido");
         return ResponseEntity.noContent().build();
     }
 

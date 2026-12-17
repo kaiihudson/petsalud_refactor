@@ -6,11 +6,11 @@ import com.duoc.petsalud_backend.entity.Mascota;
 import com.duoc.petsalud_backend.entity.Rol;
 import com.duoc.petsalud_backend.entity.ServiceType;
 import com.duoc.petsalud_backend.entity.Trabajador;
+import com.duoc.petsalud_backend.entity.TipoNotificacion;
 import com.duoc.petsalud_backend.entity.Usuario;
 import com.duoc.petsalud_backend.exception.ResourceNotFoundException;
 import com.duoc.petsalud_backend.repository.CitaRepository;
 import com.duoc.petsalud_backend.repository.MascotaRepository;
-import com.duoc.petsalud_backend.repository.RegistroRepository;
 import com.duoc.petsalud_backend.repository.TrabajadorRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +29,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,7 +45,7 @@ class CitaServiceTest {
     @Mock CitaRepository citaRepository;
     @Mock MascotaRepository mascotaRepository;
     @Mock TrabajadorRepository trabajadorRepository;
-    @Mock RegistroRepository registroRepository;
+    @Mock NotificacionService notificacionService;
     @Spy Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
 
     @InjectMocks
@@ -212,15 +214,157 @@ class CitaServiceTest {
     }
 
     @Test
-    void deleteById_bloqueadoSiTieneRegistro() {
+    void cancelar_agendada_o_confirmada_pasaACancelada() {
         Cita cita = nuevaCita(NOW.plusDays(1));
         cita.setId(5);
         when(citaRepository.findById(5L)).thenReturn(Optional.of(cita));
-        when(registroRepository.findByCitaId(5L)).thenReturn(Optional.of(new com.duoc.petsalud_backend.entity.Registro()));
+        when(citaRepository.save(any(Cita.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThatThrownBy(() -> citaService.deleteById(5))
+        Cita result = citaService.cancelar(5);
+
+        assertThat(result.getEstado()).isEqualTo(EstadoCita.CANCELADA);
+    }
+
+    @Test
+    void cancelar_estadoNoCancelables_lanza() {
+        Cita cita = nuevaCita(NOW.plusDays(1));
+        cita.setId(5);
+        cita.setEstado(EstadoCita.COMPLETADA);
+        when(citaRepository.findById(5L)).thenReturn(Optional.of(cita));
+
+        assertThatThrownBy(() -> citaService.cancelar(5))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("registro");
-        verify(citaRepository, never()).delete(any());
+                .hasMessageContaining("agendadas o confirmadas");
+    }
+
+    @Test
+    void save_rechazaRolInvalidoParaTipoServicio() {
+        mockReferencias();
+        trabajador.setRol(Rol.PELUQUERO);
+        Cita cita = nuevaCita(NOW.plusDays(1));
+        cita.setTipo_servicio(ServiceType.CONSULTA);
+
+        assertThatThrownBy(() -> citaService.save(cita))
+                .isInstanceOf(com.duoc.petsalud_backend.exception.StaffNotValidForServiceTypeException.class)
+                .hasMessageContaining("no puede atender");
+        verify(citaRepository, never()).save(any());
+    }
+
+    @Test
+    void save_aceptaRolValidoParaTipoServicio() {
+        mockReferencias();
+        trabajador.setRol(Rol.VET_TECNICO);
+        Cita cita = nuevaCita(NOW.plusDays(1));
+        cita.setTipo_servicio(ServiceType.TRATAMIENTO);
+
+        Cita result = citaService.save(cita);
+
+        assertThat(result.getEstado()).isEqualTo(EstadoCita.AGENDADA);
+    }
+
+    @Test
+    void save_rechazaCitaFueraDeTurno() {
+        mockReferencias();
+        trabajador.setInicioTurno(java.time.LocalTime.of(9, 0));
+        trabajador.setFinTurno(java.time.LocalTime.of(17, 0));
+        Cita cita = nuevaCita(NOW.plusDays(1).withHour(18).withMinute(0));
+
+        assertThatThrownBy(() -> citaService.save(cita))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("turno");
+        verify(citaRepository, never()).save(any());
+    }
+
+    @Test
+    void save_aceptaCitaDentroDeTurno() {
+        mockReferencias();
+        trabajador.setInicioTurno(java.time.LocalTime.of(9, 0));
+        trabajador.setFinTurno(java.time.LocalTime.of(17, 0));
+        Cita cita = nuevaCita(NOW.plusDays(1).withHour(10).withMinute(0));
+
+        Cita result = citaService.save(cita);
+
+        assertThat(result.getEstado()).isEqualTo(EstadoCita.AGENDADA);
+    }
+
+    @Test
+    void findDisponibles_devuelveSoloActivosDelRolLibresYEnTurno() {
+        LocalDateTime horario = NOW.plusDays(1).withHour(10).withMinute(0).withSecond(0).withNano(0);
+        Trabajador ocupado = Trabajador.builder()
+                .id(21).email("vet2@test.cl").rol(Rol.VETERINARIO).activo(true).build();
+        Trabajador peluquero = Trabajador.builder()
+                .id(22).email("pelu@test.cl").rol(Rol.PELUQUERO).activo(true).build();
+        Trabajador inactivo = Trabajador.builder()
+                .id(23).email("vet3@test.cl").rol(Rol.VETERINARIO).activo(false).build();
+        Trabajador fueraDeTurno = Trabajador.builder()
+                .id(24).email("vet4@test.cl").rol(Rol.VETERINARIO).activo(true)
+                .inicioTurno(java.time.LocalTime.of(14, 0)).finTurno(java.time.LocalTime.of(18, 0))
+                .build();
+        Cita citaOcupada = Cita.builder()
+                .id(1).horario(horario).estado(EstadoCita.AGENDADA)
+                .trabajador(Trabajador.builder().id(21).build())
+                .build();
+        when(trabajadorRepository.findAll()).thenReturn(List.of(trabajador, ocupado, peluquero, inactivo, fueraDeTurno));
+        when(citaRepository.findByHorarioBetween(any(), any())).thenReturn(List.of(citaOcupada));
+
+        List<Trabajador> result = citaService.findDisponibles(ServiceType.CONSULTA, horario);
+
+        assertThat(result).extracting(Trabajador::getId).containsExactly(20L);
+    }
+
+    @Test
+    void findDisponibles_citaCanceladaNoBloquea() {
+        LocalDateTime horario = NOW.plusDays(1).withHour(10).withMinute(0).withSecond(0).withNano(0);
+        Cita cancelada = Cita.builder()
+                .id(1).horario(horario).estado(EstadoCita.CANCELADA)
+                .trabajador(Trabajador.builder().id(20).build())
+                .build();
+        when(trabajadorRepository.findAll()).thenReturn(List.of(trabajador));
+        when(citaRepository.findByHorarioBetween(any(), any())).thenReturn(List.of(cancelada));
+
+        List<Trabajador> result = citaService.findDisponibles(ServiceType.CONSULTA, horario);
+
+        assertThat(result).extracting(Trabajador::getId).containsExactly(20L);
+    }
+
+    @Test
+    void findDisponibles_tipoNulo_lanzaIllegalArgument() {
+        assertThatThrownBy(() -> citaService.findDisponibles(null, NOW.plusDays(1)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private Cita citaPropia(long id, EstadoCita estado, LocalDateTime horario) {
+        return Cita.builder()
+                .id(id).estado(estado).horario(horario)
+                .mascota(Mascota.builder().id(10).nombre("Firulais").propietario(propietario).build())
+                .build();
+    }
+
+    @Test
+    void recordarCitasProximas_notificaSoloVigentesDentroDe24h() {
+        Cita proxima = citaPropia(1, EstadoCita.AGENDADA, NOW.plusHours(5));
+        Cita confirmada = citaPropia(2, EstadoCita.CONFIRMADA, NOW.plusHours(10));
+        Cita lejana = citaPropia(3, EstadoCita.AGENDADA, NOW.plusHours(30));
+        Cita completada = citaPropia(4, EstadoCita.COMPLETADA, NOW.plusHours(5));
+        when(citaRepository.findByMascotaPropietarioId(1L))
+                .thenReturn(List.of(proxima, confirmada, lejana, completada));
+        when(notificacionService.yaNotificado(anyLong(), any(), any())).thenReturn(false);
+
+        citaService.recordarCitasProximas(propietario);
+
+        verify(notificacionService, org.mockito.Mockito.times(2))
+                .notificar(eq(propietario), eq(TipoNotificacion.CITA_RECORDATORIO), any());
+    }
+
+    @Test
+    void recordarCitasProximas_yaNotificado_noRepite() {
+        Cita proxima = citaPropia(1, EstadoCita.AGENDADA, NOW.plusHours(5));
+        when(citaRepository.findByMascotaPropietarioId(1L)).thenReturn(List.of(proxima));
+        when(notificacionService.yaNotificado(1L, TipoNotificacion.CITA_RECORDATORIO, "cita #1"))
+                .thenReturn(true);
+
+        citaService.recordarCitasProximas(propietario);
+
+        verify(notificacionService, never()).notificar(any(), any(), any());
     }
 }

@@ -4,6 +4,7 @@ import com.duoc.petsalud_backend.entity.Rol;
 import com.duoc.petsalud_backend.entity.Usuario;
 import com.duoc.petsalud_backend.security.JwtUtils;
 import com.duoc.petsalud_backend.security.UsuarioDetails;
+import com.duoc.petsalud_backend.service.UsuarioService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -16,7 +17,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.Optional;
+
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -34,6 +38,9 @@ class AuthControllerTest {
 
     @MockitoBean
     JwtUtils jwtUtils;
+
+    @MockitoBean
+    UsuarioService usuarioService;
 
     private Usuario usuario() {
         return Usuario.builder()
@@ -78,6 +85,47 @@ class AuthControllerTest {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"\",\"password\":\"\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void register_datosValidos_retorna201ConRolCliente() throws Exception {
+        when(usuarioService.findByEmail("nuevo@test.cl")).thenReturn(Optional.empty());
+        Usuario saved = usuario();
+        saved.setId(2);
+        saved.setEmail("nuevo@test.cl");
+        when(usuarioService.save(any(Usuario.class))).thenReturn(saved);
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nuevo@test.cl\",\"password\":\"clave\","
+                                + "\"nombre\":\"Ana\",\"apellido\":\"Pérez\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value("nuevo@test.cl"))
+                .andExpect(jsonPath("$.rol").value("CLIENTE"))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$._links.self.href").exists());
+
+        verify(usuarioService).save(org.mockito.ArgumentMatchers.argThat(
+                u -> u.getRol() == Rol.CLIENTE && "nuevo@test.cl".equals(u.getEmail())));
+    }
+
+    @Test
+    void register_emailDuplicado_retorna409() throws Exception {
+        when(usuarioService.findByEmail("cliente@test.cl")).thenReturn(Optional.of(usuario()));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"cliente@test.cl\",\"password\":\"clave\","
+                                + "\"nombre\":\"Ana\",\"apellido\":\"Pérez\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void register_camposVacios_retorna400() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"\",\"password\":\"\",\"nombre\":\"\",\"apellido\":\"\"}"))
                 .andExpect(status().isBadRequest());
     }
 }

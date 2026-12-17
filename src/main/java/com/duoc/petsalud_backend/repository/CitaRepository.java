@@ -9,6 +9,7 @@ import java.util.List;
 
 public interface CitaRepository extends JpaRepository<Cita, Long> {
     List<Cita> findByMascotaId(long mascotaId);
+    List<Cita> findByMascotaPropietarioId(long propietarioId);
     List<Cita> findByTrabajadorId(long trabajadorId);
     List<Cita> findByEstado(EstadoCita estado);
     List<Cita> findByHorarioBetween(LocalDateTime inicio, LocalDateTime fin);

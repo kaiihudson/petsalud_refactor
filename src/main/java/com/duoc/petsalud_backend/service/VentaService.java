@@ -3,10 +3,10 @@ package com.duoc.petsalud_backend.service;
 import com.duoc.petsalud_backend.entity.DetalleVenta;
 import com.duoc.petsalud_backend.entity.Producto;
 import com.duoc.petsalud_backend.entity.Registro;
+import com.duoc.petsalud_backend.entity.TipoNotificacion;
 import com.duoc.petsalud_backend.entity.Usuario;
 import com.duoc.petsalud_backend.entity.Venta;
 import com.duoc.petsalud_backend.exception.ResourceNotFoundException;
-import com.duoc.petsalud_backend.repository.DetalleVentaRepository;
 import com.duoc.petsalud_backend.repository.ProductoRepository;
 import com.duoc.petsalud_backend.repository.RegistroRepository;
 import com.duoc.petsalud_backend.repository.UsuarioRepository;
@@ -25,23 +25,23 @@ import java.util.List;
 public class VentaService {
 
     private final VentaRepository ventaRepository;
-    private final DetalleVentaRepository detalleVentaRepository;
     private final UsuarioRepository usuarioRepository;
     private final RegistroRepository registroRepository;
     private final ProductoRepository productoRepository;
+    private final NotificacionService notificacionService;
     private final Clock clock;
 
     public VentaService(VentaRepository ventaRepository,
-                        DetalleVentaRepository detalleVentaRepository,
                         UsuarioRepository usuarioRepository,
                         RegistroRepository registroRepository,
                         ProductoRepository productoRepository,
+                        NotificacionService notificacionService,
                         Clock clock) {
         this.ventaRepository = ventaRepository;
-        this.detalleVentaRepository = detalleVentaRepository;
         this.usuarioRepository = usuarioRepository;
         this.registroRepository = registroRepository;
         this.productoRepository = productoRepository;
+        this.notificacionService = notificacionService;
         this.clock = clock;
     }
 
@@ -62,10 +62,6 @@ public class VentaService {
         return ventaRepository.findByRegistroId(registroId);
     }
 
-    public List<DetalleVenta> findDetallesByVentaId(long ventaId) {
-        return detalleVentaRepository.findByVentaId(ventaId);
-    }
-
     @Transactional
     public Venta save(Venta venta) {
         Usuario cliente = usuarioRepository.findById(venta.getCliente().getId())
@@ -79,35 +75,41 @@ public class VentaService {
         }
 
         List<DetalleVenta> detalles = new ArrayList<>(venta.getDetalles());
+        if (detalles.isEmpty()) {
+            throw new IllegalArgumentException("La venta debe tener al menos un detalle");
+        }
         venta.getDetalles().clear();
+
+        BigDecimal total = BigDecimal.ZERO;
         for (DetalleVenta detalle : detalles) {
             Producto producto = productoRepository.findById(detalle.getProducto().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + detalle.getProducto().getId()));
+            if (producto.getStock() < detalle.getCantidad()) {
+                throw new IllegalStateException(
+                        "Stock insuficiente para el producto " + producto.getId()
+                                + " (disponible: " + producto.getStock() + ", solicitado: " + detalle.getCantidad() + ")");
+            }
+            producto.setStock(producto.getStock() - detalle.getCantidad());
+            productoRepository.save(producto);
+            notificacionService.alertarStockSiCorresponde(producto);
+
+            if (detalle.getPrecioUnitario() == null) {
+                detalle.setPrecioUnitario(producto.getPrecio());
+            }
             detalle.setProducto(producto);
             detalle.setVenta(venta);
             venta.getDetalles().add(detalle);
+            total = total.add(detalle.getPrecioUnitario().multiply(BigDecimal.valueOf(detalle.getCantidad())));
         }
-
-        venta.setTotal(calcularTotal(venta.getDetalles()));
+        venta.setTotal(total);
 
         LocalDateTime now = LocalDateTime.now(clock);
-        if (venta.getId() == 0) {
-            venta.setCreatedAt(now);
-            venta.setFecha(now);
-        }
+        venta.setCreatedAt(now);
         venta.setUpdatedAt(now);
-        return ventaRepository.save(venta);
-    }
-
-    private BigDecimal calcularTotal(List<DetalleVenta> detalles) {
-        return detalles.stream()
-                .map(d -> d.getPrecioUnitario().multiply(BigDecimal.valueOf(d.getCantidad())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-    }
-
-    @Transactional
-    public void deleteById(long id) {
-        Venta venta = findById(id);
-        ventaRepository.delete(venta);
+        venta.setFecha(now);
+        Venta saved = ventaRepository.save(venta);
+        notificacionService.notificar(cliente, TipoNotificacion.VENTA_REALIZADA,
+                "Se registró una venta por " + total);
+        return saved;
     }
 }

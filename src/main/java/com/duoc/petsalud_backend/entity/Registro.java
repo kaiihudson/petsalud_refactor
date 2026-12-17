@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,6 +24,7 @@ public class Registro {
 
     private String diagnostico;
     private String prognosis;
+    private LocalDate proximaConsulta;
 
     @OneToMany(mappedBy = "registro")
     private List<Venta> ventas = new ArrayList<>();

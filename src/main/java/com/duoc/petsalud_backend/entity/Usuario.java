@@ -25,7 +25,6 @@ public class Usuario {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    // this is the login token
     @Column(nullable=false, unique= true)
     private String email;
 

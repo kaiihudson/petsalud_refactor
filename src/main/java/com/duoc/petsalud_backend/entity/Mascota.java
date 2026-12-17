@@ -31,6 +31,9 @@ public class Mascota {
     private String sexo;
     private String observaciones;
 
+    @Builder.Default
+    private boolean activo = true;
+
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name="usuario_id", nullable = false)
     private Usuario propietario;

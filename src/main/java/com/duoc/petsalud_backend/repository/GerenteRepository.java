@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface GerenteRepository extends JpaRepository<Gerente, Long> {
     List<Gerente> findBySucursalId(long sucursalId);
+    List<Gerente> findBySucursalIdAndActivoTrue(long sucursalId);
 }

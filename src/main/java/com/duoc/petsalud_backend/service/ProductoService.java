@@ -24,17 +24,20 @@ public class ProductoService {
     private final ProveedorRepository proveedorRepository;
     private final SucursalRepository sucursalRepository;
     private final DetalleVentaRepository detalleVentaRepository;
+    private final NotificacionService notificacionService;
     private final Clock clock;
 
     public ProductoService(ProductoRepository productoRepository,
                            ProveedorRepository proveedorRepository,
                            SucursalRepository sucursalRepository,
                            DetalleVentaRepository detalleVentaRepository,
+                           NotificacionService notificacionService,
                            Clock clock) {
         this.productoRepository = productoRepository;
         this.proveedorRepository = proveedorRepository;
         this.sucursalRepository = sucursalRepository;
         this.detalleVentaRepository = detalleVentaRepository;
+        this.notificacionService = notificacionService;
         this.clock = clock;
     }
 
@@ -67,13 +70,32 @@ public class ProductoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Sucursal no encontrada: " + producto.getSucursal().getId()));
         producto.setProveedor(proveedor);
         producto.setSucursal(sucursal);
+        if (producto.getStockMinimo() <= 0) {
+            throw new IllegalArgumentException("stockMinimo es obligatorio y debe ser mayor a 0");
+        }
 
         LocalDateTime now = LocalDateTime.now(clock);
         if (producto.getId() == 0) {
             producto.setCreatedAt(now);
         }
         producto.setUpdatedAt(now);
-        return productoRepository.save(producto);
+        Producto saved = productoRepository.save(producto);
+        notificacionService.alertarStockSiCorresponde(saved);
+        return saved;
+    }
+
+    @Transactional
+    public Producto ajustarStock(long id, int cantidad) {
+        Producto producto = findById(id);
+        int nuevoStock = producto.getStock() + cantidad;
+        if (nuevoStock < 0) {
+            throw new IllegalStateException("Stock resultante no puede ser negativo: " + nuevoStock);
+        }
+        producto.setStock(nuevoStock);
+        producto.setUpdatedAt(LocalDateTime.now(clock));
+        Producto saved = productoRepository.save(producto);
+        notificacionService.alertarStockSiCorresponde(saved);
+        return saved;
     }
 
     @Transactional

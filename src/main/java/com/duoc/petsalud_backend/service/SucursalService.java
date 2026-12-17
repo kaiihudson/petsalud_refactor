@@ -43,9 +43,8 @@ public class SucursalService {
     @Transactional
     public void deleteById(long id) {
         Sucursal sucursal = findById(id);
-        boolean tieneProductos = !productoRepository.findBySucursalId(id).isEmpty();
-        boolean tieneGerentes = !gerenteRepository.findBySucursalId(id).isEmpty();
-        if (tieneProductos || tieneGerentes) {
+        if (!productoRepository.findBySucursalId(id).isEmpty()
+                || !gerenteRepository.findBySucursalId(id).isEmpty()) {
             throw new IllegalStateException("No se puede eliminar la sucursal: tiene productos o gerentes asociados");
         }
         sucursalRepository.delete(sucursal);

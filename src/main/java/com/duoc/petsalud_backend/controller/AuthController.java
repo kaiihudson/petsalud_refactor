@@ -1,10 +1,14 @@
 package com.duoc.petsalud_backend.controller;
 
-import com.duoc.petsalud_backend.dto.LoginRequest;
-import com.duoc.petsalud_backend.dto.LoginResponse;
-import com.duoc.petsalud_backend.dto.UsuarioResponse;
+import com.duoc.petsalud_backend.dto.request.LoginRequest;
+import com.duoc.petsalud_backend.dto.response.LoginResponse;
+import com.duoc.petsalud_backend.dto.request.RegisterRequest;
+import com.duoc.petsalud_backend.dto.response.UsuarioResponse;
+import com.duoc.petsalud_backend.entity.Rol;
+import com.duoc.petsalud_backend.entity.Usuario;
 import com.duoc.petsalud_backend.security.JwtUtils;
 import com.duoc.petsalud_backend.security.UsuarioDetails;
+import com.duoc.petsalud_backend.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -35,10 +39,13 @@ public class AuthController {
 
     private final AuthenticationManager authenticationManager;
     private final JwtUtils jwtUtils;
+    private final UsuarioService usuarioService;
 
-    public AuthController(AuthenticationManager authenticationManager, JwtUtils jwtUtils) {
+    public AuthController(AuthenticationManager authenticationManager, JwtUtils jwtUtils,
+                          UsuarioService usuarioService) {
         this.authenticationManager = authenticationManager;
         this.jwtUtils = jwtUtils;
+        this.usuarioService = usuarioService;
     }
 
     @PostMapping("/login")
@@ -70,5 +77,40 @@ public class AuthController {
         EntityModel<LoginResponse> model = EntityModel.of(body,
                 linkTo(methodOn(AuthController.class).login(null)).withSelfRel());
         return ResponseEntity.ok(model);
+    }
+
+    @PostMapping("/register")
+    @Operation(summary = "Registro de cliente",
+            description = "Crea una cuenta de usuario con rol CLIENTE. El email debe ser único.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Usuario registrado exitosamente",
+                    content = @Content(schema = @Schema(implementation = UsuarioResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Campos obligatorios vacíos"),
+            @ApiResponse(responseCode = "409", description = "El email ya está registrado")
+    })
+    public ResponseEntity<EntityModel<UsuarioResponse>> register(@RequestBody RegisterRequest request) {
+        if (request.email() == null || request.email().isBlank()
+                || request.password() == null || request.password().isBlank()
+                || request.nombre() == null || request.nombre().isBlank()
+                || request.apellido() == null || request.apellido().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Email, contraseña, nombre y apellido son obligatorios");
+        }
+        if (usuarioService.findByEmail(request.email()).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El email ya está registrado");
+        }
+        Usuario usuario = Usuario.builder()
+                .email(request.email())
+                .password(request.password())
+                .nombre(request.nombre())
+                .apellido(request.apellido())
+                .telefono(request.telefono())
+                .direccion(request.direccion())
+                .rol(Rol.CLIENTE)
+                .build();
+        Usuario saved = usuarioService.save(usuario);
+        EntityModel<UsuarioResponse> model = EntityModel.of(UsuarioResponse.from(saved),
+                linkTo(methodOn(AuthController.class).register(null)).withSelfRel());
+        return ResponseEntity.status(HttpStatus.CREATED).body(model);
     }
 }

@@ -67,6 +67,57 @@ class TrabajadorServiceTest {
     }
 
     @Test
+    void findAll_delegaAlRepositorio() {
+        when(trabajadorRepository.findAll()).thenReturn(java.util.List.of(nuevoTrabajador(Rol.VETERINARIO)));
+
+        assertThat(trabajadorService.findAll()).hasSize(1);
+    }
+
+    @Test
+    void save_creacion_passwordEnBlanco_lanzaIllegalArgument() {
+        Trabajador t = nuevoTrabajador(Rol.VETERINARIO);
+        t.setPassword("  ");
+
+        assertThatThrownBy(() -> trabajadorService.save(t))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("contraseña");
+    }
+
+    @Test
+    void save_actualizacion_passwordEnBlanco_conservaHash() {
+        Trabajador existente = nuevoTrabajador(Rol.VETERINARIO);
+        existente.setId(3);
+        existente.setPassword("hash-viejo");
+        Trabajador update = nuevoTrabajador(Rol.VETERINARIO);
+        update.setId(3);
+        update.setPassword("");
+        when(trabajadorRepository.findById(3L)).thenReturn(Optional.of(existente));
+        when(trabajadorRepository.save(any(Trabajador.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Trabajador result = trabajadorService.save(update);
+
+        assertThat(result.getPassword()).isEqualTo("hash-viejo");
+        assertThat(result.getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void save_actualizacion_passwordNueva_recodifica() {
+        Trabajador existente = nuevoTrabajador(Rol.VETERINARIO);
+        existente.setId(3);
+        existente.setPassword("hash-viejo");
+        Trabajador update = nuevoTrabajador(Rol.VETERINARIO);
+        update.setId(3);
+        update.setPassword("nueva-clave");
+        when(trabajadorRepository.findById(3L)).thenReturn(Optional.of(existente));
+        when(passwordEncoder.encode("nueva-clave")).thenReturn("hash-nuevo");
+        when(trabajadorRepository.save(any(Trabajador.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Trabajador result = trabajadorService.save(update);
+
+        assertThat(result.getPassword()).isEqualTo("hash-nuevo");
+    }
+
+    @Test
     void findById_lanzaNotFound() {
         when(trabajadorRepository.findById(999L)).thenReturn(Optional.empty());
 

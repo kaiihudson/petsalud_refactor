@@ -16,8 +16,7 @@ public class ProveedorService {
     private final ProveedorRepository proveedorRepository;
     private final ProductoRepository productoRepository;
 
-    public ProveedorService(ProveedorRepository proveedorRepository,
-                            ProductoRepository productoRepository) {
+    public ProveedorService(ProveedorRepository proveedorRepository, ProductoRepository productoRepository) {
         this.proveedorRepository = proveedorRepository;
         this.productoRepository = productoRepository;
     }

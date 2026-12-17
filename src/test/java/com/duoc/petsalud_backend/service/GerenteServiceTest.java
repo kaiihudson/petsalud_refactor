@@ -27,13 +27,13 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class GerenteServiceTest {
 
-    private static final ZoneId ZONE = ZoneId.of("America/Santiago");
+
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 15, 10, 0);
 
     @Mock GerenteRepository gerenteRepository;
     @Mock SucursalRepository sucursalRepository;
     @Mock PasswordEncoder passwordEncoder;
-    @Spy Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
+
 
     @InjectMocks
     GerenteService gerenteService;
@@ -76,6 +76,62 @@ class GerenteServiceTest {
         assertThatThrownBy(() -> gerenteService.save(nuevoGerente(Rol.GTE_SUCURSAL)))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("Sucursal");
+    }
+
+    @Test
+    void finders_deleganAlRepositorio() {
+        when(gerenteRepository.findAll()).thenReturn(java.util.List.of(nuevoGerente(Rol.GTE_SUCURSAL)));
+        when(gerenteRepository.findBySucursalId(5L)).thenReturn(java.util.List.of());
+
+        assertThat(gerenteService.findAll()).hasSize(1);
+        assertThat(gerenteService.findBySucursalId(5)).isEmpty();
+    }
+
+    @Test
+    void save_creacion_passwordEnBlanco_lanzaIllegalArgument() {
+        Gerente g = nuevoGerente(Rol.GTE_SUCURSAL);
+        g.setPassword(" ");
+        when(sucursalRepository.findById(5L)).thenReturn(Optional.of(sucursal()));
+
+        assertThatThrownBy(() -> gerenteService.save(g))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("contraseña");
+    }
+
+    @Test
+    void save_actualizacion_passwordEnBlanco_conservaHash() {
+        Gerente existente = nuevoGerente(Rol.GTE_SUCURSAL);
+        existente.setId(4);
+        existente.setPassword("hash-viejo");
+        Gerente update = nuevoGerente(Rol.GTE_SUCURSAL);
+        update.setId(4);
+        update.setPassword(null);
+        when(sucursalRepository.findById(5L)).thenReturn(Optional.of(sucursal()));
+        when(gerenteRepository.findById(4L)).thenReturn(Optional.of(existente));
+        when(gerenteRepository.save(any(Gerente.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Gerente result = gerenteService.save(update);
+
+        assertThat(result.getPassword()).isEqualTo("hash-viejo");
+        assertThat(result.getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void save_actualizacion_passwordNueva_recodifica() {
+        Gerente existente = nuevoGerente(Rol.GTE_SUCURSAL);
+        existente.setId(4);
+        existente.setPassword("hash-viejo");
+        Gerente update = nuevoGerente(Rol.GTE_SUCURSAL);
+        update.setId(4);
+        update.setPassword("nueva-clave");
+        when(sucursalRepository.findById(5L)).thenReturn(Optional.of(sucursal()));
+        when(gerenteRepository.findById(4L)).thenReturn(Optional.of(existente));
+        when(passwordEncoder.encode("nueva-clave")).thenReturn("hash-nuevo");
+        when(gerenteRepository.save(any(Gerente.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Gerente result = gerenteService.save(update);
+
+        assertThat(result.getPassword()).isEqualTo("hash-nuevo");
     }
 
     @Test

@@ -1,11 +1,10 @@
 package com.duoc.petsalud_backend.service;
 
 import com.duoc.petsalud_backend.entity.Mascota;
+import com.duoc.petsalud_backend.entity.TipoNotificacion;
 import com.duoc.petsalud_backend.entity.Usuario;
 import com.duoc.petsalud_backend.exception.ResourceNotFoundException;
-import com.duoc.petsalud_backend.repository.CitaRepository;
 import com.duoc.petsalud_backend.repository.MascotaRepository;
-import com.duoc.petsalud_backend.repository.RegistroRepository;
 import com.duoc.petsalud_backend.repository.UsuarioRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,33 +19,34 @@ public class MascotaService {
 
     private final MascotaRepository mascotaRepository;
     private final UsuarioRepository usuarioRepository;
-    private final CitaRepository citaRepository;
-    private final RegistroRepository registroRepository;
+    private final NotificacionService notificacionService;
     private final Clock clock;
 
     public MascotaService(MascotaRepository mascotaRepository,
                           UsuarioRepository usuarioRepository,
-                          CitaRepository citaRepository,
-                          RegistroRepository registroRepository,
+                          NotificacionService notificacionService,
                           Clock clock) {
         this.mascotaRepository = mascotaRepository;
         this.usuarioRepository = usuarioRepository;
-        this.citaRepository = citaRepository;
-        this.registroRepository = registroRepository;
+        this.notificacionService = notificacionService;
         this.clock = clock;
     }
 
     public List<Mascota> findAll() {
-        return mascotaRepository.findAll();
+        return mascotaRepository.findAllByActivoTrue();
     }
 
     public Mascota findById(long id) {
-        return mascotaRepository.findById(id)
+        Mascota mascota = mascotaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Mascota no encontrada: " + id));
+        if (!mascota.isActivo()) {
+            throw new ResourceNotFoundException("Mascota no encontrada: " + id);
+        }
+        return mascota;
     }
 
     public List<Mascota> findByPropietarioId(long propietarioId) {
-        return mascotaRepository.findByPropietarioId(propietarioId);
+        return mascotaRepository.findByPropietarioIdAndActivoTrue(propietarioId);
     }
 
     @Transactional
@@ -56,20 +56,24 @@ public class MascotaService {
         mascota.setPropietario(propietario);
 
         LocalDateTime now = LocalDateTime.now(clock);
-        if (mascota.getId() == 0) {
+        boolean esNuevo = mascota.getId() == 0;
+        if (esNuevo) {
             mascota.setCreatedAt(now);
         }
         mascota.setUpdatedAt(now);
-        return mascotaRepository.save(mascota);
+        Mascota saved = mascotaRepository.save(mascota);
+        if (esNuevo) {
+            notificacionService.notificar(propietario, TipoNotificacion.MASCOTA_CREADA,
+                    "Se registró la mascota " + mascota.getNombre());
+        }
+        return saved;
     }
 
     @Transactional
     public void deleteById(long id) {
         Mascota mascota = findById(id);
-        if (!citaRepository.findByMascotaId(id).isEmpty()
-                || !registroRepository.findByMascotaId(id).isEmpty()) {
-            throw new IllegalStateException("No se puede eliminar la mascota: tiene citas o registros asociados");
-        }
-        mascotaRepository.delete(mascota);
+        mascota.setActivo(false);
+        mascota.setUpdatedAt(LocalDateTime.now(clock));
+        mascotaRepository.save(mascota);
     }
 }
